@@ -1,0 +1,198 @@
+@using System.Globalization
+@using QueuingSimulator.Core.Models
+
+<div class="card">
+    <div class="chart-head">
+        <h3>Gantt chart: server timelines</h3>
+        <div class="gantt-controls">
+            <label>
+                Show
+                <select @bind="_limit" @bind:after="Recompute">
+                    @foreach (var opt in LimitOptions)
+                    {
+                        <option value="@opt">@(opt == 0 ? "all" : $"first {opt}") customers</option>
+                    }
+                </select>
+            </label>
+            <label>
+                Zoom
+                <input type="range" min="25" max="800" step="25" @bind="_zoom" @bind:event="oninput" @bind:after="Recompute" />
+                <span class="mono">@_zoom%</span>
+            </label>
+        </div>
+    </div>
+
+    <div class="legend">
+        @if (Result.Config.PreemptivePriority)
+        {
+            @for (int p = 1; p <= Result.Config.PriorityLevels; p++)
+            {
+                <span><i class="sw" style="background:@PriorityColor(p)"></i>Priority @p@(p == 1 ? " (highest)" : "")</span>
+            }
+            <span><i class="sw hatch"></i>Preempted segment</span>
+        }
+        else
+        {
+            <span><i class="sw" style="background:hsl(210 70% 55%)"></i>Busy (customer Cn)</span>
+        }
+        <span><i class="sw idle"></i>Idle</span>
+        <span><i class="tri"></i>Arrival</span>
+        <span><i class="dot"></i>Departure</span>
+    </div>
+
+    <div class="gantt-scroll">
+        <svg width="@F(_width)" height="@F(_height)" class="gantt" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <pattern id="hatch" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
+                    <line x1="0" y1="0" x2="0" y2="6" stroke="rgba(0,0,0,.45)" stroke-width="2" />
+                </pattern>
+            </defs>
+
+            @* grid + axis *@
+            @foreach (var t in _ticks)
+            {
+                <line x1="@F(X(t))" x2="@F(X(t))" y1="@F(Top - 6)" y2="@F(_axisY)" class="g-grid" />
+                <SvgText X="@F(X(t))" Y="@F(_axisY + 16)" Class="g-tick" Anchor="middle" Value="@Fmt(t)" />
+            }
+            <line x1="@F(Left)" x2="@F(X(_tMax))" y1="@F(_axisY)" y2="@F(_axisY)" class="g-axis" />
+            <SvgText X="@F(X(_tMax))" Y="@F(_axisY + 30)" Class="g-tick" Anchor="end" Value="time →" />
+
+            @* arrivals lane *@
+            <SvgText X="8" Y="@F(ArrivalY + 4)" Class="g-label" Value="Arrivals" />
+            @foreach (var c in _arrivals)
+            {
+                var x = X(c.ArrivalTime);
+                <path d="M @F(x - 4) @F(ArrivalY - 5) L @F(x + 4) @F(ArrivalY - 5) L @F(x) @F(ArrivalY + 4) Z" class="g-arrival">
+                    <title>C@(c.Id) arrives at @Fmt(c.ArrivalTime)@(Result.Config.PreemptivePriority ? $" (priority {c.Priority})" : "")</title>
+                </path>
+            }
+
+            @* server rows *@
+            @for (int s = 0; s < Result.Config.Servers; s++)
+            {
+                var y = RowY(s);
+                var serverId = s + 1;
+                <SvgText X="8" Y="@F(y + RowH / 2 + 4)" Class="g-label" Value="@($"Server {serverId}")" />
+                <rect x="@F(Left)" y="@F(y)" width="@F(X(_tMax) - Left)" height="@F(RowH)" class="g-row" />
+
+                @foreach (var gap in IdleGaps(serverId))
+                {
+                    var w = X(gap.end) - X(gap.start);
+                    <rect x="@F(X(gap.start))" y="@F(y + 4)" width="@F(w)" height="@F(RowH - 8)" class="g-idle">
+                        <title>Server @serverId idle: @Fmt(gap.start) → @Fmt(gap.end) (@Fmt(gap.end - gap.start))</title>
+                    </rect>
+                    @if (w > 34)
+                    {
+                        <SvgText X="@F(X(gap.start) + w / 2)" Y="@F(y + RowH / 2 + 4)" Class="g-idle-text" Anchor="middle" Value="idle" />
+                    }
+                }
+
+                @foreach (var seg in _segments.Where(g => g.ServerId == serverId))
+                {
+                    var x0 = X(seg.Start);
+                    var w = Math.Max(1, X(Math.Min(seg.End, _tMax)) - x0);
+                    var cu = Result.Customers[seg.CustomerId - 1];
+                    <g>
+                        <title>C@(seg.CustomerId)@(Result.Config.PreemptivePriority ? $" [P{seg.Priority}]" : ""): @Fmt(seg.Start) → @Fmt(seg.End)@(seg.Preempted ? " (preempted)" : "")
+Arrived @Fmt(cu.ArrivalTime), waited @Fmt(cu.WaitTime), TAT @Fmt(cu.TurnaroundTime)</title>
+                        <rect x="@F(x0)" y="@F(y + 2)" width="@F(w)" height="@F(RowH - 4)" rx="3" fill="@SegmentColor(seg)" class="g-busy" />
+                        @if (seg.Preempted)
+                        {
+                            <rect x="@F(x0)" y="@F(y + 2)" width="@F(w)" height="@F(RowH - 4)" rx="3" fill="url(#hatch)" />
+                        }
+                        @if (w > 22)
+                        {
+                            <SvgText X="@F(x0 + w / 2)" Y="@F(y + RowH / 2 + 4)" Class="g-busy-text" Anchor="middle" Value="@($"C{seg.CustomerId}")" />
+                        }
+                        @if (!seg.Preempted && seg.End <= _tMax)
+                        {
+                            <circle cx="@F(X(seg.End))" cy="@F(y + 2)" r="2.6" class="g-depart" />
+                        }
+                    </g>
+                }
+            }
+        </svg>
+    </div>
+    <p class="muted small">
+        Window 0 → @Fmt(_tMax) of @Fmt(Result.Metrics.EndTime) total. Hover a bar for details.
+    </p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SimulationResult Result { get; set; } = default!;
+
+    private static readonly int[] LimitOptions = { 25, 50, 100, 200, 500, 0 };
+    private const double Left = 80, Top = 40, RowH = 40, RowGap = 12;
+    private const double ArrivalY = 22;
+
+    private int _limit = 50;
+    private int _zoom = 100;
+
+    private double _tMax, _scale, _width, _height, _axisY;
+    private List<double> _ticks = new();
+    private List<ServiceSegment> _segments = new();
+    private List<Customer> _arrivals = new();
+
+    protected override void OnParametersSet() => Recompute();
+
+    private void Recompute()
+    {
+        var customers = Result.Customers;
+        int n = _limit == 0 ? customers.Count : Math.Min(_limit, customers.Count);
+        _tMax = n == 0
+            ? Result.Config.SimulationTime
+            : Result.Segments.Where(s => s.CustomerId <= n).Select(s => s.End).DefaultIfEmpty(Result.Config.SimulationTime).Max();
+        if (_tMax <= 0) _tMax = 1;
+
+        _segments = Result.Segments.Where(s => s.Start < _tMax).ToList();
+        _arrivals = customers.Where(c => c.ArrivalTime <= _tMax).ToList();
+
+        double baseScale = Math.Max(3, 860.0 / _tMax);
+        _scale = baseScale * _zoom / 100.0;
+        _width = Left + _tMax * _scale + 30;
+        _axisY = Top + Result.Config.Servers * (RowH + RowGap);
+        _height = _axisY + 36;
+        _ticks = Ticks(_tMax, Math.Max(2, (int)((_width - Left) / 90)));
+    }
+
+    private double X(double t) => Left + t * _scale;
+    private double RowY(int s) => Top + s * (RowH + RowGap);
+
+    private IEnumerable<(double start, double end)> IdleGaps(int serverId)
+    {
+        double cursor = 0;
+        foreach (var seg in _segments.Where(s => s.ServerId == serverId).OrderBy(s => s.Start))
+        {
+            if (seg.Start > cursor + 1e-9) yield return (cursor, seg.Start);
+            cursor = Math.Max(cursor, seg.End);
+        }
+        if (cursor < _tMax - 1e-9) yield return (cursor, _tMax);
+    }
+
+    private string SegmentColor(ServiceSegment seg) =>
+        Result.Config.PreemptivePriority
+            ? PriorityColor(seg.Priority)
+            : $"hsl({(seg.CustomerId * 47) % 360} 62% 56%)";
+
+    private static string PriorityColor(int p) => p switch
+    {
+        1 => "#e5484d",
+        2 => "#f5a524",
+        3 => "#3b82f6",
+        _ => $"hsl({(p * 67) % 360} 55% 55%)",
+    };
+
+    private static List<double> Ticks(double max, int target)
+    {
+        double raw = max / target;
+        double mag = Math.Pow(10, Math.Floor(Math.Log10(raw)));
+        double norm = raw / mag;
+        double step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag;
+        var list = new List<double>();
+        for (double t = 0; t <= max + step * 1e-6; t += step) list.Add(Math.Round(t, 10));
+        return list;
+    }
+
+    private static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+    private static string Fmt(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+}

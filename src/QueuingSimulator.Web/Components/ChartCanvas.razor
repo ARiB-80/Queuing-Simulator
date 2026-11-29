@@ -1,0 +1,39 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="card chart-card">
+    <div class="chart-head">
+        <h3>@Title</h3>
+        @HeaderContent
+    </div>
+    @if (!string.IsNullOrEmpty(Subtitle))
+    {
+        <p class="muted small">@Subtitle</p>
+    }
+    <div class="chart-box">
+        <canvas id="@_id"></canvas>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter, EditorRequired] public ChartSpec Spec { get; set; } = default!;
+    [Parameter] public RenderFragment? HeaderContent { get; set; }
+
+    private readonly string _id = "chart-" + Guid.NewGuid().ToString("N");
+    private ChartSpec? _rendered;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (ReferenceEquals(_rendered, Spec)) return;
+        _rendered = Spec;
+        await JS.InvokeVoidAsync("qsCharts.render", _id, Spec);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("qsCharts.destroy", _id); }
+        catch (JSDisconnectedException) { }
+    }
+}

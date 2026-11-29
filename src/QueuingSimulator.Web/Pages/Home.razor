@@ -1,0 +1,296 @@
+﻿@page "/"
+@using System.Globalization
+@using QueuingSimulator.Core.Distributions
+@using QueuingSimulator.Core.Engine
+@using QueuingSimulator.Core.Models
+
+<PageTitle>Queuing Simulator</PageTitle>
+
+<header class="topbar">
+    <div>
+        <h1>Queuing Simulator</h1>
+        <p class="muted">Discrete-event simulation of M/M, M/G and G/G queues with 1 or c servers. Optional preemptive priority.</p>
+    </div>
+    <span class="badge">Queue discipline: FCFS@(_cfg.PreemptivePriority ? " within priority class" : "")</span>
+</header>
+
+<main class="layout">
+    <aside class="card config">
+        <h2>Configuration</h2>
+
+        <fieldset>
+            <legend>System</legend>
+            <label>
+<span>Number of servers <i>c</i></span>
+                <input type="number" min="1" max="50" step="1" @bind="_cfg.Servers" @bind:after="OnServersChanged" />
+            </label>
+
+            <label>
+<span>Queue model</span>
+                <select @bind="_cfg.Model" @bind:after="OnModelChanged">
+                    @foreach (var m in Enum.GetValues<QueueModel>())
+                    {
+                        <option value="@m" disabled="@(!m.IsEnabledFor(_cfg.Servers))">
+                            @m.DisplayName()@(m.IsEnabledFor(_cfg.Servers) ? "" : (m.IsSingleServer() ? " (needs c = 1)" : " (needs c > 1)"))
+                        </option>
+                    }
+                </select>
+            </label>
+
+            <div class="row2">
+                <label>
+<span>Seed</span>
+                    <input type="number" step="1" @bind="_cfg.Seed" />
+                </label>
+                <label>
+<span>Simulation time <i>T</i></span>
+                    <input type="number" min="0" step="any" @bind="_cfg.SimulationTime" />
+                </label>
+            </div>
+            <p class="hint">T is fixed: no customer arrives after T. Customers already in the system are still served.</p>
+
+            <div class="segmented">
+                <button class="@(!_cfg.PreemptivePriority ? "on" : "")" @onclick="() => _cfg.PreemptivePriority = false">Without priority</button>
+                <button class="@(_cfg.PreemptivePriority ? "on" : "")" @onclick="() => _cfg.PreemptivePriority = true">With priority (preemptive)</button>
+            </div>
+            @if (_cfg.PreemptivePriority)
+            {
+                <p class="hint">Each customer gets a random priority from 1 to @_cfg.PriorityLevels, drawn from the seed (1 is highest). A higher-priority arrival preempts the lowest-priority customer in service. That customer then resumes its remaining service later.</p>
+            }
+        </fieldset>
+
+        <fieldset>
+            <legend>Arrival distribution</legend>
+            <label>
+<span>Rate λ <span class="muted">(arrivals per unit time)</span></span>
+                <input type="number" min="0" step="any" @bind="_cfg.ArrivalRate" />
+            </label>
+            <label>
+<span>Distribution type</span>
+                <select @bind="_cfg.ArrivalDistribution">
+                    @foreach (var d in Enum.GetValues<DistributionType>())
+                    {
+                        <option value="@d" disabled="@(!_cfg.Model.AllowsArrival(d))">@d@(_cfg.Model.AllowsArrival(d) ? "" : " (G/x/x only)")</option>
+                    }
+                </select>
+            </label>
+            @if (_cfg.ArrivalDistribution.NeedsVariance())
+            {
+                <label>
+<span>Variance σ² <span class="muted">(of inter-arrival time)</span></span>
+                    <input type="number" min="0" step="any" @bind="_cfg.ArrivalVariance" />
+                </label>
+            }
+            <p class="hint">@DistHint(_cfg.ArrivalDistribution, _cfg.ArrivalRate, _cfg.ArrivalVariance, "inter-arrival")</p>
+        </fieldset>
+
+        <fieldset>
+            <legend>Service distribution</legend>
+            <label>
+<span>Rate μ <span class="muted">(services per unit time)</span></span>
+                <input type="number" min="0" step="any" @bind="_cfg.ServiceRate" />
+            </label>
+            <label>
+<span>Distribution type</span>
+                <select @bind="_cfg.ServiceDistribution">
+                    @foreach (var d in Enum.GetValues<DistributionType>())
+                    {
+                        <option value="@d" disabled="@(!_cfg.Model.AllowsService(d))">@d@(_cfg.Model.AllowsService(d) ? "" : " (x/G/x only)")</option>
+                    }
+                </select>
+            </label>
+            @if (_cfg.ServiceDistribution.NeedsVariance())
+            {
+                <label>
+<span>Variance σ² <span class="muted">(of service time)</span></span>
+                    <input type="number" min="0" step="any" @bind="_cfg.ServiceVariance" />
+                </label>
+            }
+            <p class="hint">@DistHint(_cfg.ServiceDistribution, _cfg.ServiceRate, _cfg.ServiceVariance, "service")</p>
+        </fieldset>
+
+        @if (_cfg.ArrivalRate > 0 && _cfg.ServiceRate > 0 && _cfg.Servers >= 1)
+        {
+            <div class="rho @(_cfg.TrafficIntensity >= 1 ? "warn" : "ok")">
+                ρ = λ/(c·μ) = <b>@_cfg.TrafficIntensity.ToString("0.####", CultureInfo.InvariantCulture)</b>
+                @if (_cfg.TrafficIntensity >= 1) { <span>: unstable (ρ ≥ 1), so the queue will keep growing.</span> }
+            </div>
+        }
+
+        @foreach (var e in _errors)
+        {
+            <div class="error">@e</div>
+        }
+
+        <button class="btn primary run" @onclick="Run">▶ Run simulation</button>
+    </aside>
+
+    <section class="results">
+        @if (_result is null)
+        {
+            <div class="card empty">
+                <h2>No results yet</h2>
+                <p class="muted">Configure the system on the left and press <b>Run simulation</b>.</p>
+            </div>
+        }
+        else
+        {
+            <div class="run-info">
+                <b>@_result.Config.Model.DisplayName()</b> · c = @_result.Config.Servers · seed @_result.Config.Seed · T = @_result.Config.SimulationTime ·
+                arrivals @_result.Config.ArrivalDistribution (λ = @_result.Config.ArrivalRate) ·
+                service @_result.Config.ServiceDistribution (μ = @_result.Config.ServiceRate) ·
+                @(_result.Config.PreemptivePriority ? "preemptive priority" : "no priority")
+                @if (_result.Truncated) { <span class="tag warn">truncated at @_result.Config.MaxCustomers customers</span> }
+            </div>
+
+            <nav class="tabs">
+                @foreach (var t in Tabs)
+                {
+                    <button class="@(_tab == t ? "on" : "")" @onclick="() => _tab = t">@t</button>
+                }
+            </nav>
+
+            @switch (_tab)
+            {
+                case "Summary":
+                    <MetricsPanel Result="_result" />
+                    break;
+                case "Gantt chart":
+                    <GanttChart Result="_result" />
+                    break;
+                case "Graphs":
+                    <div class="chart-grid">
+                        <ChartCanvas Title="Wait time per customer" Subtitle="Time each customer spent in queue. The dashed line is the average Wq." Spec="_waitSpec!" />
+                        <ChartCanvas Title="@(_arrivalMode ? "Arrival time vs customer #" : "Inter-arrival time vs time")"
+                                     Subtitle="@(_arrivalMode ? "Cumulative arrival times" : "Gap since previous arrival, plotted at each arrival time")"
+                                     Spec="_arrivalSpec!">
+                            <HeaderContent>
+                                <div class="segmented small">
+                                    <button class="@(!_arrivalMode ? "on" : "")" @onclick="() => SetArrivalMode(false)">Inter-arrival</button>
+                                    <button class="@(_arrivalMode ? "on" : "")" @onclick="() => SetArrivalMode(true)">Arrival</button>
+                                </div>
+                            </HeaderContent>
+                        </ChartCanvas>
+                        <ChartCanvas Title="Turnaround time per customer" Subtitle="Departure minus arrival. The dashed line is the average W." Spec="_tatSpec!" />
+                        <ChartCanvas Title="Queue length vs time" Subtitle="Number of customers waiting, not in service. The dashed line is the time-average Lq." Spec="_queueSpec!" />
+                    </div>
+                    break;
+                case "Customer table":
+                    <CustomerTable Result="_result" />
+                    break;
+            }
+        }
+    </section>
+</main>
+
+<footer class="muted small foot">Same seed + same inputs always give the same results (Park–Miller LCG).</footer>
+
+@code {
+    private static readonly string[] Tabs = { "Summary", "Gantt chart", "Graphs", "Customer table" };
+
+    private readonly SimulationConfig _cfg = new();
+    private SimulationResult? _result;
+    private List<string> _errors = new();
+    private string _tab = "Summary";
+    private bool _arrivalMode;
+
+    private ChartSpec? _waitSpec, _arrivalSpec, _tatSpec, _queueSpec;
+
+    private void OnServersChanged()
+    {
+        if (_cfg.Servers < 1) _cfg.Servers = 1;
+        if (!_cfg.Model.IsEnabledFor(_cfg.Servers))
+            _cfg.Model = _cfg.Model.Family().ForServers(_cfg.Servers);
+        OnModelChanged();
+    }
+
+    private void OnModelChanged()
+    {
+        if (!_cfg.Model.AllowsArrival(_cfg.ArrivalDistribution)) _cfg.ArrivalDistribution = DistributionType.Exponential;
+        if (!_cfg.Model.AllowsService(_cfg.ServiceDistribution)) _cfg.ServiceDistribution = DistributionType.Exponential;
+    }
+
+    private void Run()
+    {
+        _errors = _cfg.Validate();
+        if (_errors.Count > 0) return;
+
+        // Snapshot the config so later edits don't change displayed results.
+        var snapshot = new SimulationConfig
+        {
+            Model = _cfg.Model, Servers = _cfg.Servers, Seed = _cfg.Seed, SimulationTime = _cfg.SimulationTime,
+            PreemptivePriority = _cfg.PreemptivePriority, PriorityLevels = _cfg.PriorityLevels,
+            ArrivalRate = _cfg.ArrivalRate, ArrivalDistribution = _cfg.ArrivalDistribution, ArrivalVariance = _cfg.ArrivalVariance,
+            ServiceRate = _cfg.ServiceRate, ServiceDistribution = _cfg.ServiceDistribution, ServiceVariance = _cfg.ServiceVariance,
+            MaxCustomers = _cfg.MaxCustomers,
+        };
+        try
+        {
+            _result = Simulator.Run(snapshot);
+            BuildCharts();
+        }
+        catch (Exception ex)
+        {
+            _errors = new() { ex.Message };
+        }
+    }
+
+    private void SetArrivalMode(bool on)
+    {
+        _arrivalMode = on;
+        if (_result is not null) _arrivalSpec = BuildArrivalSpec(_result);
+    }
+
+    private void BuildCharts()
+    {
+        var r = _result!;
+        var cs = r.Customers;
+        _waitSpec = new ChartSpec("Customer #", "Wait time",
+            new[] { new ChartDataset("Wait time", cs.Select(c => new ChartPoint(c.Id, c.WaitTime)).ToList(), "#6366f1") },
+            new RefLine(r.Metrics.AvgWaitTime, $"Avg Wq = {r.Metrics.AvgWaitTime:0.###}"));
+
+        _arrivalSpec = BuildArrivalSpec(r);
+
+        _tatSpec = new ChartSpec("Customer #", "Turnaround time",
+            new[] { new ChartDataset("Turnaround time", cs.Select(c => new ChartPoint(c.Id, c.TurnaroundTime)).ToList(), "#10b981") },
+            new RefLine(r.Metrics.AvgTurnaroundSimulated, $"Avg W = {r.Metrics.AvgTurnaroundSimulated:0.###}"));
+
+        var q = r.QueueTimeline.Select(p => new ChartPoint(p.Time, p.Length)).ToList();
+        q.Add(new ChartPoint(r.Metrics.EndTime, r.QueueTimeline.Count > 0 ? r.QueueTimeline[^1].Length : 0));
+        _queueSpec = new ChartSpec("Time", "Queue length",
+            new[] { new ChartDataset("Queue length", q, "#f59e0b", Stepped: true, Fill: true) },
+            new RefLine(r.Metrics.AvgQueueLength, $"Avg Lq = {r.Metrics.AvgQueueLength:0.###}"), IntegerY: true);
+    }
+
+    private ChartSpec BuildArrivalSpec(SimulationResult r) => _arrivalMode
+        ? new ChartSpec("Customer #", "Arrival time",
+            new[] { new ChartDataset("Arrival time", r.Customers.Select(c => new ChartPoint(c.Id, c.ArrivalTime)).ToList(), "#0ea5e9", Stepped: true) })
+        : new ChartSpec("Arrival time", "Inter-arrival time",
+            new[] { new ChartDataset("Inter-arrival time", r.Customers.Skip(1).Select(c => new ChartPoint(c.ArrivalTime, c.InterArrivalTime)).ToList(), "#0ea5e9") },
+            new RefLine(r.Metrics.AvgInterArrivalTime, $"Avg = {r.Metrics.AvgInterArrivalTime:0.###}"));
+
+    private static string DistHint(DistributionType d, double rate, double variance, string what)
+    {
+        if (rate <= 0) return "";
+        double mean = 1 / rate;
+        string m = mean.ToString("0.####", CultureInfo.InvariantCulture);
+        return d switch
+        {
+            DistributionType.Exponential => $"Exponential {what} time, mean 1/rate = {m}.",
+            DistributionType.Poisson => $"Integer-valued Poisson {what} time, mean {m}." + (what == "service" ? " Zero values are redrawn." : " A 0 means simultaneous arrivals."),
+            DistributionType.Normal => $"Normal(mean {m}, σ² = {variance.ToString(CultureInfo.InvariantCulture)}), truncated to positive values.",
+            DistributionType.Uniform => UniformHint(mean, variance, what),
+            DistributionType.Gamma => variance > 0
+                ? $"Gamma with shape k = m²/σ² = {(mean * mean / variance).ToString("0.###", CultureInfo.InvariantCulture)}, scale θ = σ²/m = {(variance / mean).ToString("0.###", CultureInfo.InvariantCulture)}."
+                : "",
+            _ => "",
+        };
+    }
+
+    private static string UniformHint(double mean, double variance, string what)
+    {
+        if (variance <= 0) return "";
+        var (a, b) = Sampler.UniformBounds(mean, variance);
+        return $"Uniform({a.ToString("0.###", CultureInfo.InvariantCulture)}, {b.ToString("0.###", CultureInfo.InvariantCulture)}) {what} time, mean ≈ {mean.ToString("0.###", CultureInfo.InvariantCulture)}.";
+    }
+}

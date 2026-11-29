@@ -1,0 +1,75 @@
+@using System.Globalization
+@using QueuingSimulator.Core.Models
+
+<div class="card">
+    <div class="chart-head">
+        <h3>Customer table (@Result.Customers.Count customers)</h3>
+        <div class="pager">
+            <button class="btn small" disabled="@(_page == 0)" @onclick="() => _page = 0">«</button>
+            <button class="btn small" disabled="@(_page == 0)" @onclick="() => _page--">‹</button>
+            <span class="mono">@(_page + 1) / @PageCount</span>
+            <button class="btn small" disabled="@(_page >= PageCount - 1)" @onclick="() => _page++">›</button>
+            <button class="btn small" disabled="@(_page >= PageCount - 1)" @onclick="() => _page = PageCount - 1">»</button>
+        </div>
+    </div>
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    @if (Result.Config.PreemptivePriority) { <th>Priority</th> }
+                    <th>Inter-arrival</th>
+                    <th>Arrival</th>
+                    <th>Service</th>
+                    <th>Start</th>
+                    <th>End</th>
+                    <th>Wait (W<sub>q</sub>)</th>
+                    <th>Turnaround</th>
+                    <th>Response</th>
+                    <th>Queue on arrival</th>
+                    <th>Server(s)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var c in Result.Customers.Skip(_page * PageSize).Take(PageSize))
+                {
+                    <tr class="@(c.WaitTime > 1e-9 ? "waited" : "")">
+                        <td>@c.Id</td>
+                        @if (Result.Config.PreemptivePriority) { <td><span class="prio p@(c.Priority)">P@(c.Priority)</span></td> }
+                        <td>@N(c.InterArrivalTime)</td>
+                        <td>@N(c.ArrivalTime)</td>
+                        <td>@N(c.ServiceTime)</td>
+                        <td>@N(c.ServiceStart)</td>
+                        <td>@N(c.DepartureTime)</td>
+                        <td>@N(c.WaitTime)</td>
+                        <td>@N(c.TurnaroundTime)</td>
+                        <td>@N(c.ResponseTime)</td>
+                        <td>@c.QueueLengthOnArrival</td>
+                        <td>
+                            @string.Join(" → ", c.Segments.Select(s => "S" + s.ServerId))
+                            @if (c.TimesPreempted > 0) { <span class="tag">preempted ×@c.TimesPreempted</span> }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="muted small">Rows highlighted: the customer had to wait. Start = first time in service.</p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SimulationResult Result { get; set; } = default!;
+    private const int PageSize = 20;
+    private int _page;
+    private SimulationResult? _last;
+
+    private int PageCount => Math.Max(1, (Result.Customers.Count + PageSize - 1) / PageSize);
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_last, Result)) { _page = 0; _last = Result; }
+    }
+
+    private static string N(double v) =>
+        double.IsFinite(v) ? v.ToString("0.000", CultureInfo.InvariantCulture) : "—";
+}

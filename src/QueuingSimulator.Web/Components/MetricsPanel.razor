@@ -1,0 +1,83 @@
+@using System.Globalization
+@using QueuingSimulator.Core.Models
+
+@{ var m = Result.Metrics; }
+
+<div class="metric-grid">
+    <div class="metric @(m.TrafficIntensity >= 1 ? "warn" : "")">
+        <div class="m-label">Traffic intensity ρ</div>
+        <div class="m-value">@N(m.TrafficIntensity, 4)</div>
+        <div class="m-sub">ρ = λ / (c·μ) = @N(Result.Config.ArrivalRate) / (@Result.Config.Servers × @N(Result.Config.ServiceRate))</div>
+    </div>
+    <div class="metric">
+        <div class="m-label">Avg wait time W<sub>q</sub></div>
+        <div class="m-value">@N(m.AvgWaitTime, 4)</div>
+        <div class="m-sub">mean time spent in queue</div>
+    </div>
+    <div class="metric">
+        <div class="m-label">Avg service time, simulated μ⁻¹</div>
+        <div class="m-value">@N(m.AvgServiceTime, 4)</div>
+        <div class="m-sub">theoretical 1/μ = @N(m.TheoreticalServiceTime, 4)</div>
+    </div>
+    <div class="metric">
+        <div class="m-label">Avg turnaround W</div>
+        <div class="m-value">@N(m.AvgTurnaroundFormula, 4)</div>
+        <div class="m-sub">W = W<sub>q</sub> + 1/μ · simulated mean TAT = @N(m.AvgTurnaroundSimulated, 4)</div>
+    </div>
+    <div class="metric">
+        <div class="m-label">Avg queue length L<sub>q</sub></div>
+        <div class="m-value">@N(m.AvgQueueLength, 4)</div>
+        <div class="m-sub">time-weighted · max = @m.MaxQueueLength</div>
+    </div>
+    <div class="metric">
+        <div class="m-label">% customers waiting</div>
+        <div class="m-value">@N(m.PercentWaiting, 2)%</div>
+        <div class="m-sub">@Result.Customers.Count(c => c.WaitTime > 1e-9) of @m.CustomersServed had to wait</div>
+    </div>
+    <div class="metric">
+        <div class="m-label">Customers served</div>
+        <div class="m-value">@m.CustomersServed</div>
+        <div class="m-sub">arrivals up to T = @N(Result.Config.SimulationTime) · ends at @N(m.EndTime, 3)</div>
+    </div>
+    <div class="metric">
+        <div class="m-label">Avg inter-arrival time</div>
+        <div class="m-value">@N(m.AvgInterArrivalTime, 4)</div>
+        <div class="m-sub">theoretical 1/λ = @N(1 / Result.Config.ArrivalRate, 4)</div>
+    </div>
+    @if (Result.Config.PreemptivePriority)
+    {
+        <div class="metric">
+            <div class="m-label">Preemptions</div>
+            <div class="m-value">@m.Preemptions</div>
+            <div class="m-sub">@string.Join(" · ", Enumerable.Range(1, Result.Config.PriorityLevels).Select(p => $"P{p}: {Result.Customers.Count(c => c.Priority == p)}"))</div>
+        </div>
+    }
+</div>
+
+<div class="card">
+    <h3>Server utilization</h3>
+    <p class="muted small">Busy time ÷ total simulation time (@N(m.EndTime, 3)). Average across servers: <b>@N(m.AvgUtilization * 100, 2)%</b></p>
+    <table class="util-table">
+        <thead><tr><th>Server</th><th>Utilization</th><th></th><th>Busy</th><th>Idle</th><th>Customers</th></tr></thead>
+        <tbody>
+            @foreach (var s in m.Servers)
+            {
+                <tr>
+                    <td>Server @s.ServerId</td>
+                    <td class="mono">@N(s.Utilization * 100, 2)%</td>
+                    <td class="bar-cell"><div class="bar"><div style="width:@N(Math.Min(100, s.Utilization * 100), 2)%"></div></div></td>
+                    <td class="mono">@N(s.BusyTime, 3)</td>
+                    <td class="mono">@N(s.IdleTime, 3)</td>
+                    <td class="mono">@s.CustomersServed</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SimulationResult Result { get; set; } = default!;
+
+    private static string N(double v, int d = 3) =>
+        double.IsFinite(v) ? Math.Round(v, d).ToString("0." + new string('#', d), CultureInfo.InvariantCulture) : "—";
+}
