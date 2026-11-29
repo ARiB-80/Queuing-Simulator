@@ -21,6 +21,20 @@ dotnet test                                                            # engine 
 dotnet publish src/QueuingSimulator.Web -c Release -o publish          # static site in publish/wwwroot
 ```
 
+## Deploy (GitHub Pages)
+
+Live site: **https://arib-80.github.io/Queuing-Simulator/**
+
+`.github/workflows/deploy-pages.yml` builds and deploys on every push to `main`. It does the following:
+1. Runs the tests.
+2. Publishes the app.
+3. Rewrites `<base href>` to `/<repo-name>/`.
+4. Adds `.nojekyll` (otherwise Jekyll would drop `_framework/`).
+5. Copies `index.html` to `404.html`.
+
+One-time setup: in the repo, go to **Settings → Pages → Build and deployment → Source** and choose **GitHub Actions**.
+After that, `git push` is enough. You can also re-run the workflow manually from the **Actions** tab.
+
 ## Layout
 
 | Path | Purpose |
