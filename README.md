@@ -4,6 +4,7 @@ A discrete-event queuing simulator that runs entirely in the browser.
 
 - Models: **M/M/1, M/G/1, G/G/1** (c = 1) and **M/M/c, M/G/c, G/G/c** (c > 1)
 - Arrival and service distributions: Exponential, Poisson, Normal, Uniform and Gamma. Normal, Uniform and Gamma take a variance.
+- λ and μ can each be entered as a **rate** (per time unit) or as a **mean time** (mean time between arrivals 1/λ, mean service time 1/μ). The simulation uses rate = 1/mean.
 - Seeded Park–Miller LCG, so the same seed always gives the same results.
 - **Time units:** choose seconds, minutes or hours for the inputs (λ and μ per unit, T, and variances in unit²). Results can be shown in any of the three: the finished run is converted, not re-simulated, so the same customers are shown in the new unit.
 - Fixed simulation time **T**: there are no arrivals after T, but customers already in the system are still served.

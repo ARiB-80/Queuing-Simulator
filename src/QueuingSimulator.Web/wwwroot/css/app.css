@@ -247,3 +247,4 @@ code {
 /* Time-unit switch above the result tabs, and the unit next to metric values */
 .unit-bar { display: flex; align-items: center; gap: .6rem; margin: .2rem 0 .6rem; }
 .m-unit { font-size: .55em; font-weight: 500; color: var(--text-muted); }
+.segmented.input-mode { margin-bottom: .5rem; align-self: flex-start; }

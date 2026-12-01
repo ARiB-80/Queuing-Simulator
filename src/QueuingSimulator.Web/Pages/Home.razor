@@ -70,10 +70,25 @@
 
         <fieldset>
             <legend>Arrival distribution</legend>
-            <label>
-<span>Rate λ <span class="muted">(arrivals per @U)</span></span>
-                <input type="number" min="0" step="any" @bind="_cfg.ArrivalRate" />
-            </label>
+            <div class="segmented small input-mode">
+                <button class="@(!_arrivalAsMean ? "on" : "")" @onclick="() => SetArrivalInputMode(false)">Rate λ</button>
+                <button class="@(_arrivalAsMean ? "on" : "")" @onclick="() => SetArrivalInputMode(true)">Mean time 1/λ</button>
+            </div>
+            @if (_arrivalAsMean)
+            {
+                <label>
+                    <span>Mean time between arrivals 1/λ <span class="muted">(@U)</span></span>
+                    <input type="number" min="0" step="any" @bind="ArrivalMean" />
+                </label>
+                <p class="hint">@RateFromMeanHint("λ", _cfg.ArrivalRate)</p>
+            }
+            else
+            {
+                <label>
+                    <span>Rate λ <span class="muted">(arrivals per @U)</span></span>
+                    <input type="number" min="0" step="any" @bind="_cfg.ArrivalRate" />
+                </label>
+            }
             <label>
 <span>Distribution type</span>
                 <select @bind="_cfg.ArrivalDistribution">
@@ -95,10 +110,25 @@
 
         <fieldset>
             <legend>Service distribution</legend>
-            <label>
-<span>Rate μ <span class="muted">(services per @U)</span></span>
-                <input type="number" min="0" step="any" @bind="_cfg.ServiceRate" />
-            </label>
+            <div class="segmented small input-mode">
+                <button class="@(!_serviceAsMean ? "on" : "")" @onclick="() => SetServiceInputMode(false)">Rate μ</button>
+                <button class="@(_serviceAsMean ? "on" : "")" @onclick="() => SetServiceInputMode(true)">Mean time 1/μ</button>
+            </div>
+            @if (_serviceAsMean)
+            {
+                <label>
+                    <span>Mean service time 1/μ <span class="muted">(@U)</span></span>
+                    <input type="number" min="0" step="any" @bind="ServiceMean" />
+                </label>
+                <p class="hint">@RateFromMeanHint("μ", _cfg.ServiceRate)</p>
+            }
+            else
+            {
+                <label>
+                    <span>Rate μ <span class="muted">(services per @U)</span></span>
+                    <input type="number" min="0" step="any" @bind="_cfg.ServiceRate" />
+                </label>
+            }
             <label>
 <span>Distribution type</span>
                 <select @bind="_cfg.ServiceDistribution">
@@ -146,8 +176,8 @@
         {
             <div class="run-info">
                 <b>@_result!.Config.Model.DisplayName()</b> · c = @_result.Config.Servers · seed @_result.Config.Seed · T = @_result.Config.SimulationTime @_result.Config.TimeUnit.Label() ·
-                arrivals @_result.Config.ArrivalDistribution (λ = @_result.Config.ArrivalRate per @_result.Config.TimeUnit.Label()) ·
-                service @_result.Config.ServiceDistribution (μ = @_result.Config.ServiceRate per @_result.Config.TimeUnit.Label()) ·
+                arrivals @_result.Config.ArrivalDistribution (λ = @R(_result.Config.ArrivalRate) per @_result.Config.TimeUnit.Label(), mean @R(1 / _result.Config.ArrivalRate) @_result.Config.TimeUnit.Label()) ·
+                service @_result.Config.ServiceDistribution (μ = @R(_result.Config.ServiceRate) per @_result.Config.TimeUnit.Label(), mean @R(1 / _result.Config.ServiceRate) @_result.Config.TimeUnit.Label()) ·
                 @(_result.Config.PreemptivePriority ? "preemptive priority" : "no priority")
                 @if (_result.Truncated) { <span class="tag warn">truncated at @_result.Config.MaxCustomers customers</span> }
             </div>
@@ -213,6 +243,41 @@
     private TimeUnit _displayUnit = TimeUnit.Minutes;
 
     private string U => _cfg.TimeUnit.Label();
+
+    // λ and μ can be typed as a rate or as a mean time. The config always holds the rate;
+    // in mean mode the typed mean is kept here and the rate is set to 1/mean.
+    private bool _arrivalAsMean, _serviceAsMean;
+    private double _arrivalMean, _serviceMean;
+
+    private double ArrivalMean
+    {
+        get => _arrivalMean;
+        set { _arrivalMean = value; _cfg.ArrivalRate = MeanToRate(value); }
+    }
+
+    private double ServiceMean
+    {
+        get => _serviceMean;
+        set { _serviceMean = value; _cfg.ServiceRate = MeanToRate(value); }
+    }
+
+    private static double MeanToRate(double mean) => mean > 0 ? 1 / mean : 0;
+    private static double RateToMean(double rate) => rate > 0 ? Math.Round(1 / rate, 6) : 0;
+
+    private void SetArrivalInputMode(bool asMean)
+    {
+        if (asMean && !_arrivalAsMean) _arrivalMean = RateToMean(_cfg.ArrivalRate);
+        _arrivalAsMean = asMean;
+    }
+
+    private void SetServiceInputMode(bool asMean)
+    {
+        if (asMean && !_serviceAsMean) _serviceMean = RateToMean(_cfg.ServiceRate);
+        _serviceAsMean = asMean;
+    }
+
+    private string RateFromMeanHint(string symbol, double rate)
+        => rate > 0 ? $"{symbol} = 1/mean = {rate.ToString("0.####", CultureInfo.InvariantCulture)} per {U}" : "";
     private List<string> _errors = new();
     private string _tab = "Summary";
     private bool _arrivalMode;
@@ -236,6 +301,11 @@
     private void Run()
     {
         _errors = _cfg.Validate();
+        // In mean-time mode the user typed a mean, so phrase the error that way.
+        if (_arrivalAsMean)
+            _errors = _errors.Select(e => e.StartsWith("Arrival rate") ? "Mean time between arrivals must be greater than 0." : e).ToList();
+        if (_serviceAsMean)
+            _errors = _errors.Select(e => e.StartsWith("Service rate") ? "Mean service time must be greater than 0." : e).ToList();
         if (_errors.Count > 0) return;
 
         // Snapshot the config so later edits don't change displayed results.
@@ -303,6 +373,8 @@
         : new ChartSpec($"Arrival time ({r.Config.TimeUnit.Label()})", $"Inter-arrival time ({r.Config.TimeUnit.Label()})",
             new[] { new ChartDataset("Inter-arrival time", r.Customers.Skip(1).Select(c => new ChartPoint(c.ArrivalTime, c.InterArrivalTime)).ToList(), "#0ea5e9") },
             new RefLine(r.Metrics.AvgInterArrivalTime, $"Avg = {r.Metrics.AvgInterArrivalTime:0.###}"));
+
+    private static string R(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
 
     private static string DistHint(DistributionType d, double rate, double variance, string what)
     {
