@@ -1,33 +1,38 @@
 @using System.Globalization
 @using QueuingSimulator.Core.Models
 
-@{ var m = Result.Metrics; }
+@{ var m = Result.Metrics; var u = Result.Config.TimeUnit.Label(); }
 
 <div class="metric-grid">
     <div class="metric @(m.TrafficIntensity >= 1 ? "warn" : "")">
         <div class="m-label">Traffic intensity ρ</div>
         <div class="m-value">@N(m.TrafficIntensity, 4)</div>
-        <div class="m-sub">ρ = λ / (c·μ) = @N(Result.Config.ArrivalRate) / (@Result.Config.Servers × @N(Result.Config.ServiceRate))</div>
+        <div class="m-sub">ρ = λ / (c·μ) = @N(Result.Config.ArrivalRate) / (@Result.Config.Servers × @N(Result.Config.ServiceRate)), per @u</div>
     </div>
     <div class="metric">
         <div class="m-label">Avg wait time W<sub>q</sub></div>
-        <div class="m-value">@N(m.AvgWaitTime, 4)</div>
+        <div class="m-value">@N(m.AvgWaitTime, 4) <span class="m-unit">@u</span></div>
         <div class="m-sub">mean time spent in queue</div>
     </div>
     <div class="metric">
         <div class="m-label">Avg service time, simulated μ⁻¹</div>
-        <div class="m-value">@N(m.AvgServiceTime, 4)</div>
-        <div class="m-sub">theoretical 1/μ = @N(m.TheoreticalServiceTime, 4)</div>
+        <div class="m-value">@N(m.AvgServiceTime, 4) <span class="m-unit">@u</span></div>
+        <div class="m-sub">theoretical 1/μ = @N(m.TheoreticalServiceTime, 4) @u</div>
     </div>
     <div class="metric">
         <div class="m-label">Avg turnaround W</div>
-        <div class="m-value">@N(m.AvgTurnaroundFormula, 4)</div>
-        <div class="m-sub">W = W<sub>q</sub> + 1/μ · simulated mean TAT = @N(m.AvgTurnaroundSimulated, 4)</div>
+        <div class="m-value">@N(m.AvgTurnaroundFormula, 4) <span class="m-unit">@u</span></div>
+        <div class="m-sub">W = W<sub>q</sub> + 1/μ · simulated mean TAT = @N(m.AvgTurnaroundSimulated, 4) @u</div>
     </div>
     <div class="metric">
         <div class="m-label">Avg queue length L<sub>q</sub></div>
         <div class="m-value">@N(m.AvgQueueLength, 4)</div>
         <div class="m-sub">time-weighted · max = @m.MaxQueueLength</div>
+    </div>
+    <div class="metric">
+        <div class="m-label">Avg number in system L</div>
+        <div class="m-value">@N(m.AvgSystemLength, 4)</div>
+        <div class="m-sub">time-weighted, in queue + in service · Little's law λ·W = @N(m.LittleL, 4)</div>
     </div>
     <div class="metric">
         <div class="m-label">% customers waiting</div>
@@ -37,12 +42,12 @@
     <div class="metric">
         <div class="m-label">Customers served</div>
         <div class="m-value">@m.CustomersServed</div>
-        <div class="m-sub">arrivals up to T = @N(Result.Config.SimulationTime) · ends at @N(m.EndTime, 3)</div>
+        <div class="m-sub">arrivals up to T = @N(Result.Config.SimulationTime) @u · ends at @N(m.EndTime, 3) @u</div>
     </div>
     <div class="metric">
         <div class="m-label">Avg inter-arrival time</div>
-        <div class="m-value">@N(m.AvgInterArrivalTime, 4)</div>
-        <div class="m-sub">theoretical 1/λ = @N(1 / Result.Config.ArrivalRate, 4)</div>
+        <div class="m-value">@N(m.AvgInterArrivalTime, 4) <span class="m-unit">@u</span></div>
+        <div class="m-sub">theoretical 1/λ = @N(1 / Result.Config.ArrivalRate, 4) @u</div>
     </div>
     @if (Result.Config.PreemptivePriority)
     {
@@ -56,9 +61,9 @@
 
 <div class="card">
     <h3>Server utilization</h3>
-    <p class="muted small">Busy time ÷ total simulation time (@N(m.EndTime, 3)). Average across servers: <b>@N(m.AvgUtilization * 100, 2)%</b></p>
+    <p class="muted small">Busy time ÷ total simulation time (@N(m.EndTime, 3) @u). Average across servers: <b>@N(m.AvgUtilization * 100, 2)%</b></p>
     <table class="util-table">
-        <thead><tr><th>Server</th><th>Utilization</th><th></th><th>Busy</th><th>Idle</th><th>Customers</th></tr></thead>
+        <thead><tr><th>Server</th><th>Utilization</th><th></th><th>Busy (@u)</th><th>Idle (@u)</th><th>Customers</th></tr></thead>
         <tbody>
             @foreach (var s in m.Servers)
             {

@@ -21,6 +21,8 @@ public sealed class SimulationMetrics
     public double AvgTurnaroundFormula { get; init; }      // W = Wq + 1/μ
     public double AvgTurnaroundSimulated { get; init; }    // mean(departure − arrival)
     public double AvgQueueLength { get; init; }            // Lq (time-weighted)
+    public double AvgSystemLength { get; init; }           // L (time-weighted: in queue + in service)
+    public double LittleL { get; init; }                   // λ · W (Little's law check)
     public double PercentWaiting { get; init; }            // % customers with wait > 0
     public double AvgUtilization { get; init; }
     public double AvgInterArrivalTime { get; init; }

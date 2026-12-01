@@ -195,3 +195,69 @@ public class SimulatorTests
         Assert.NotEmpty(new SimulationConfig { Model = QueueModel.MM1, Servers = 2 }.Validate());
     }
 }
+
+public class SystemLengthAndUnitTests
+{
+    private static SimulationConfig Cfg(int c = 1) => new() { Model = c == 1 ? QueueModel.MM1 : QueueModel.MMc, Servers = c, ArrivalRate = 1, ServiceRate = 1 };
+
+    [Fact]
+    public void HandCheckedSystemLength()
+    {
+        // arrivals 0,1,2 ; services 3,1,1 → in system: 1 on [0,1), 2 on [1,2), 3 on [2,3), 2 on [3,4), 1 on [4,5] → area 9 over 5
+        var specs = new[] { new CustomerSpec(0, 3), new CustomerSpec(1, 1), new CustomerSpec(2, 1) };
+        var r = Simulator.RunWith(Cfg(), specs);
+        Assert.Equal(9.0 / 5, r.Metrics.AvgSystemLength, 9);
+        Assert.Equal(r.Metrics.AvgQueueLength + r.Metrics.Servers.Sum(s => s.BusyTime) / r.Metrics.EndTime, r.Metrics.AvgSystemLength, 9);
+    }
+
+    [Fact]
+    public void MM1SystemLengthMatchesTheory()
+    {
+        // λ=1, μ=2 → L = ρ/(1−ρ) = 1, and Little's law λ·W ≈ L
+        var cfg = new SimulationConfig { Model = QueueModel.MM1, Servers = 1, ArrivalRate = 1, ServiceRate = 2, SimulationTime = 15_000, Seed = 3 };
+        var r = Simulator.Run(cfg);
+        Assert.InRange(r.Metrics.AvgSystemLength, 0.9, 1.1);
+        Assert.InRange(r.Metrics.LittleL, 0.9, 1.1);
+        Assert.InRange(r.Metrics.AvgSystemLength - r.Metrics.LittleL, -0.03, 0.03);
+    }
+
+    [Fact]
+    public void MinutesToSecondsScalesTimesAndRates()
+    {
+        var cfg = new SimulationConfig { Model = QueueModel.MGc, Servers = 2, ArrivalRate = 0.33, ServiceRate = 0.21,
+            ServiceDistribution = DistributionType.Normal, ServiceVariance = 2.1, SimulationTime = 120, Seed = 5, TimeUnit = TimeUnit.Minutes };
+        var r = Simulator.Run(cfg);
+        var s = TimeScaling.ToUnit(r, TimeUnit.Seconds);
+
+        Assert.Equal(TimeUnit.Seconds, s.Config.TimeUnit);
+        Assert.Equal(r.Config.SimulationTime * 60, s.Config.SimulationTime, 9);
+        Assert.Equal(r.Config.ArrivalRate / 60, s.Config.ArrivalRate, 12);
+        Assert.Equal(r.Config.ServiceVariance * 3600, s.Config.ServiceVariance, 9);
+        Assert.Equal(r.Metrics.AvgWaitTime * 60, s.Metrics.AvgWaitTime, 9);
+        Assert.Equal(r.Metrics.AvgTurnaroundSimulated * 60, s.Metrics.AvgTurnaroundSimulated, 9);
+        Assert.Equal(r.Metrics.EndTime * 60, s.Metrics.EndTime, 9);
+        Assert.Equal(r.Customers.Select(c => c.ArrivalTime * 60), s.Customers.Select(c => c.ArrivalTime));
+        Assert.Equal(r.Customers.Select(c => c.WaitTime * 60).Select(x => Math.Round(x, 6)), s.Customers.Select(c => Math.Round(c.WaitTime, 6)));
+        Assert.Equal(r.Segments.Select(x => x.End * 60), s.Segments.Select(x => x.End));
+        // segments are shared between the result and its customers
+        Assert.Same(s.Customers[0].Segments[0], s.Segments.First(x => x.CustomerId == 1));
+        // unitless values unchanged
+        Assert.Equal(r.Metrics.TrafficIntensity, s.Metrics.TrafficIntensity);
+        Assert.Equal(r.Metrics.AvgQueueLength, s.Metrics.AvgQueueLength);
+        Assert.Equal(r.Metrics.AvgSystemLength, s.Metrics.AvgSystemLength);
+        Assert.Equal(r.Metrics.AvgUtilization, s.Metrics.AvgUtilization);
+        Assert.Equal(r.Metrics.PercentWaiting, s.Metrics.PercentWaiting);
+    }
+
+    [Fact]
+    public void RoundTripThroughHoursRestoresValues()
+    {
+        var cfg = new SimulationConfig { Model = QueueModel.MM1, Servers = 1, ArrivalRate = 1, ServiceRate = 1.25, SimulationTime = 60, Seed = 9 };
+        var r = Simulator.Run(cfg);
+        var back = TimeScaling.ToUnit(TimeScaling.ToUnit(r, TimeUnit.Hours), TimeUnit.Minutes);
+        Assert.Equal(r.Metrics.AvgWaitTime, back.Metrics.AvgWaitTime, 9);
+        Assert.Equal(r.Metrics.EndTime, back.Metrics.EndTime, 9);
+        Assert.Equal(r.Config.ArrivalRate, back.Config.ArrivalRate, 9);
+        Assert.Same(r, TimeScaling.ToUnit(r, TimeUnit.Minutes)); // same unit: nothing to do
+    }
+}

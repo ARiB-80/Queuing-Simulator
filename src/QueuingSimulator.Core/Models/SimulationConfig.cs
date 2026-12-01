@@ -8,6 +8,9 @@ public sealed class SimulationConfig
     public int Servers { get; set; } = 1;
     public long Seed { get; set; } = 42;
 
+    /// <summary>Unit that λ, μ (per unit), T and the variances (unit²) are expressed in.</summary>
+    public TimeUnit TimeUnit { get; set; } = TimeUnit.Minutes;
+
     /// <summary>Fixed simulation time T: no arrivals after T (customers already in system are served).</summary>
     public double SimulationTime { get; set; } = 60;
 

@@ -36,6 +36,15 @@
                     }
                 </select>
             </label>
+            <label>
+<span>Time unit <span class="muted">(for λ, μ, T and variances)</span></span>
+                <select @bind="_cfg.TimeUnit">
+                    @foreach (var u in Enum.GetValues<TimeUnit>())
+                    {
+                        <option value="@u">@u.Name()</option>
+                    }
+                </select>
+            </label>
 
             <div class="row2">
                 <label>
@@ -43,7 +52,7 @@
                     <input type="number" step="1" @bind="_cfg.Seed" />
                 </label>
                 <label>
-<span>Simulation time <i>T</i></span>
+<span>Simulation time <i>T</i> <span class="muted">(@U)</span></span>
                     <input type="number" min="0" step="any" @bind="_cfg.SimulationTime" />
                 </label>
             </div>
@@ -62,7 +71,7 @@
         <fieldset>
             <legend>Arrival distribution</legend>
             <label>
-<span>Rate λ <span class="muted">(arrivals per unit time)</span></span>
+<span>Rate λ <span class="muted">(arrivals per @U)</span></span>
                 <input type="number" min="0" step="any" @bind="_cfg.ArrivalRate" />
             </label>
             <label>
@@ -77,7 +86,7 @@
             @if (_cfg.ArrivalDistribution.NeedsVariance())
             {
                 <label>
-<span>Variance σ² <span class="muted">(of inter-arrival time)</span></span>
+<span>Variance σ² <span class="muted">(of inter-arrival time, @(U)²)</span></span>
                     <input type="number" min="0" step="any" @bind="_cfg.ArrivalVariance" />
                 </label>
             }
@@ -87,7 +96,7 @@
         <fieldset>
             <legend>Service distribution</legend>
             <label>
-<span>Rate μ <span class="muted">(services per unit time)</span></span>
+<span>Rate μ <span class="muted">(services per @U)</span></span>
                 <input type="number" min="0" step="any" @bind="_cfg.ServiceRate" />
             </label>
             <label>
@@ -102,7 +111,7 @@
             @if (_cfg.ServiceDistribution.NeedsVariance())
             {
                 <label>
-<span>Variance σ² <span class="muted">(of service time)</span></span>
+<span>Variance σ² <span class="muted">(of service time, @(U)²)</span></span>
                     <input type="number" min="0" step="any" @bind="_cfg.ServiceVariance" />
                 </label>
             }
@@ -126,7 +135,7 @@
     </aside>
 
     <section class="results">
-        @if (_result is null)
+        @if (_shown is null)
         {
             <div class="card empty">
                 <h2>No results yet</h2>
@@ -136,11 +145,21 @@
         else
         {
             <div class="run-info">
-                <b>@_result.Config.Model.DisplayName()</b> · c = @_result.Config.Servers · seed @_result.Config.Seed · T = @_result.Config.SimulationTime ·
-                arrivals @_result.Config.ArrivalDistribution (λ = @_result.Config.ArrivalRate) ·
-                service @_result.Config.ServiceDistribution (μ = @_result.Config.ServiceRate) ·
+                <b>@_result!.Config.Model.DisplayName()</b> · c = @_result.Config.Servers · seed @_result.Config.Seed · T = @_result.Config.SimulationTime @_result.Config.TimeUnit.Label() ·
+                arrivals @_result.Config.ArrivalDistribution (λ = @_result.Config.ArrivalRate per @_result.Config.TimeUnit.Label()) ·
+                service @_result.Config.ServiceDistribution (μ = @_result.Config.ServiceRate per @_result.Config.TimeUnit.Label()) ·
                 @(_result.Config.PreemptivePriority ? "preemptive priority" : "no priority")
                 @if (_result.Truncated) { <span class="tag warn">truncated at @_result.Config.MaxCustomers customers</span> }
+            </div>
+
+            <div class="unit-bar">
+                <span class="muted small">Show results in</span>
+                <div class="segmented small">
+                    @foreach (var u in Enum.GetValues<TimeUnit>())
+                    {
+                        <button class="@(_displayUnit == u ? "on" : "")" @onclick="() => SetDisplayUnit(u)">@u.Name()</button>
+                    }
+                </div>
             </div>
 
             <nav class="tabs">
@@ -153,10 +172,10 @@
             @switch (_tab)
             {
                 case "Summary":
-                    <MetricsPanel Result="_result" />
+                    <MetricsPanel Result="_shown" />
                     break;
                 case "Gantt chart":
-                    <GanttChart Result="_result" />
+                    <GanttChart Result="_shown" />
                     break;
                 case "Graphs":
                     <div class="chart-grid">
@@ -176,7 +195,7 @@
                     </div>
                     break;
                 case "Customer table":
-                    <CustomerTable Result="_result" />
+                    <CustomerTable Result="_shown" />
                     break;
             }
         }
@@ -189,7 +208,11 @@
     private static readonly string[] Tabs = { "Summary", "Gantt chart", "Graphs", "Customer table" };
 
     private readonly SimulationConfig _cfg = new();
-    private SimulationResult? _result;
+    private SimulationResult? _result;   // as simulated, in the input unit
+    private SimulationResult? _shown;    // _result converted to the display unit
+    private TimeUnit _displayUnit = TimeUnit.Minutes;
+
+    private string U => _cfg.TimeUnit.Label();
     private List<string> _errors = new();
     private string _tab = "Summary";
     private bool _arrivalMode;
@@ -218,7 +241,7 @@
         // Snapshot the config so later edits don't change displayed results.
         var snapshot = new SimulationConfig
         {
-            Model = _cfg.Model, Servers = _cfg.Servers, Seed = _cfg.Seed, SimulationTime = _cfg.SimulationTime,
+            Model = _cfg.Model, Servers = _cfg.Servers, Seed = _cfg.Seed, TimeUnit = _cfg.TimeUnit, SimulationTime = _cfg.SimulationTime,
             PreemptivePriority = _cfg.PreemptivePriority, PriorityLevels = _cfg.PriorityLevels,
             ArrivalRate = _cfg.ArrivalRate, ArrivalDistribution = _cfg.ArrivalDistribution, ArrivalVariance = _cfg.ArrivalVariance,
             ServiceRate = _cfg.ServiceRate, ServiceDistribution = _cfg.ServiceDistribution, ServiceVariance = _cfg.ServiceVariance,
@@ -227,6 +250,8 @@
         try
         {
             _result = Simulator.Run(snapshot);
+            _displayUnit = snapshot.TimeUnit;
+            _shown = _result;
             BuildCharts();
         }
         catch (Exception ex)
@@ -238,34 +263,44 @@
     private void SetArrivalMode(bool on)
     {
         _arrivalMode = on;
-        if (_result is not null) _arrivalSpec = BuildArrivalSpec(_result);
+        if (_shown is not null) _arrivalSpec = BuildArrivalSpec(_shown);
+    }
+
+    // Converts the stored result to another unit; the simulation is not re-run.
+    private void SetDisplayUnit(TimeUnit unit)
+    {
+        if (_result is null) return;
+        _displayUnit = unit;
+        _shown = TimeScaling.ToUnit(_result, unit);
+        BuildCharts();
     }
 
     private void BuildCharts()
     {
-        var r = _result!;
+        var r = _shown!;
         var cs = r.Customers;
-        _waitSpec = new ChartSpec("Customer #", "Wait time",
+        string u = r.Config.TimeUnit.Label();
+        _waitSpec = new ChartSpec("Customer #", $"Wait time ({u})",
             new[] { new ChartDataset("Wait time", cs.Select(c => new ChartPoint(c.Id, c.WaitTime)).ToList(), "#6366f1") },
             new RefLine(r.Metrics.AvgWaitTime, $"Avg Wq = {r.Metrics.AvgWaitTime:0.###}"));
 
         _arrivalSpec = BuildArrivalSpec(r);
 
-        _tatSpec = new ChartSpec("Customer #", "Turnaround time",
+        _tatSpec = new ChartSpec("Customer #", $"Turnaround time ({u})",
             new[] { new ChartDataset("Turnaround time", cs.Select(c => new ChartPoint(c.Id, c.TurnaroundTime)).ToList(), "#10b981") },
             new RefLine(r.Metrics.AvgTurnaroundSimulated, $"Avg W = {r.Metrics.AvgTurnaroundSimulated:0.###}"));
 
         var q = r.QueueTimeline.Select(p => new ChartPoint(p.Time, p.Length)).ToList();
         q.Add(new ChartPoint(r.Metrics.EndTime, r.QueueTimeline.Count > 0 ? r.QueueTimeline[^1].Length : 0));
-        _queueSpec = new ChartSpec("Time", "Queue length",
+        _queueSpec = new ChartSpec($"Time ({u})", "Queue length",
             new[] { new ChartDataset("Queue length", q, "#f59e0b", Stepped: true, Fill: true) },
             new RefLine(r.Metrics.AvgQueueLength, $"Avg Lq = {r.Metrics.AvgQueueLength:0.###}"), IntegerY: true);
     }
 
     private ChartSpec BuildArrivalSpec(SimulationResult r) => _arrivalMode
-        ? new ChartSpec("Customer #", "Arrival time",
+        ? new ChartSpec("Customer #", $"Arrival time ({r.Config.TimeUnit.Label()})",
             new[] { new ChartDataset("Arrival time", r.Customers.Select(c => new ChartPoint(c.Id, c.ArrivalTime)).ToList(), "#0ea5e9", Stepped: true) })
-        : new ChartSpec("Arrival time", "Inter-arrival time",
+        : new ChartSpec($"Arrival time ({r.Config.TimeUnit.Label()})", $"Inter-arrival time ({r.Config.TimeUnit.Label()})",
             new[] { new ChartDataset("Inter-arrival time", r.Customers.Skip(1).Select(c => new ChartPoint(c.ArrivalTime, c.InterArrivalTime)).ToList(), "#0ea5e9") },
             new RefLine(r.Metrics.AvgInterArrivalTime, $"Avg = {r.Metrics.AvgInterArrivalTime:0.###}"));
 

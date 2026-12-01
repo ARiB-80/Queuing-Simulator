@@ -52,6 +52,10 @@ public static class MetricsCalculator
             });
         }
 
+        // Time-weighted number in system: the queue area plus the in-service area (= total busy time).
+        double busyArea = servers.Sum(s => s.BusyTime);
+        double l = endTime > 0 ? lq + busyArea / endTime : 0;
+
         double theoService = 1.0 / config.ServiceRate;
         return new SimulationMetrics
         {
@@ -62,6 +66,8 @@ public static class MetricsCalculator
             AvgTurnaroundFormula = avgWait + theoService,
             AvgTurnaroundSimulated = avgTat,
             AvgQueueLength = lq,
+            AvgSystemLength = l,
+            LittleL = config.ArrivalRate * avgTat,
             PercentWaiting = pctWaiting,
             AvgUtilization = servers.Count > 0 ? servers.Average(s => s.Utilization) : 0,
             AvgInterArrivalTime = avgInter,

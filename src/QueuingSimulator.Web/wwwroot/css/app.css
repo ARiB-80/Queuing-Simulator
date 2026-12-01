@@ -243,3 +243,7 @@ option:disabled { color: #9aa0ab; }
 code {
     color: #c02d76;
 }
+
+/* Time-unit switch above the result tabs, and the unit next to metric values */
+.unit-bar { display: flex; align-items: center; gap: .6rem; margin: .2rem 0 .6rem; }
+.m-unit { font-size: .55em; font-weight: 500; color: var(--text-muted); }

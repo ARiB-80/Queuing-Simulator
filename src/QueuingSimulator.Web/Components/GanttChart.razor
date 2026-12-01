@@ -55,7 +55,7 @@
                 <SvgText X="@F(X(t))" Y="@F(_axisY + 16)" Class="g-tick" Anchor="middle" Value="@Fmt(t)" />
             }
             <line x1="@F(Left)" x2="@F(X(_tMax))" y1="@F(_axisY)" y2="@F(_axisY)" class="g-axis" />
-            <SvgText X="@F(X(_tMax))" Y="@F(_axisY + 30)" Class="g-tick" Anchor="end" Value="time →" />
+            <SvgText X="@F(X(_tMax))" Y="@F(_axisY + 30)" Class="g-tick" Anchor="end" Value="@($"time ({Result.Config.TimeUnit.Label()}) →")" />
 
             @* arrivals lane *@
             <SvgText X="8" Y="@F(ArrivalY + 4)" Class="g-label" Value="Arrivals" />

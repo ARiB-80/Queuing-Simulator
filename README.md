@@ -5,10 +5,11 @@ A discrete-event queuing simulator that runs entirely in the browser.
 - Models: **M/M/1, M/G/1, G/G/1** (c = 1) and **M/M/c, M/G/c, G/G/c** (c > 1)
 - Arrival and service distributions: Exponential, Poisson, Normal, Uniform and Gamma. Normal, Uniform and Gamma take a variance.
 - Seeded Park–Miller LCG, so the same seed always gives the same results.
+- **Time units:** choose seconds, minutes or hours for the inputs (λ and μ per unit, T, and variances in unit²). Results can be shown in any of the three: the finished run is converted, not re-simulated, so the same customers are shown in the new unit.
 - Fixed simulation time **T**: there are no arrivals after T, but customers already in the system are still served.
 - Discipline: **FCFS**, optionally with **preemptive priority**. Priorities run from 1 to 3 (1 is highest) and are drawn from the seed. FCFS applies within each priority class. A preempted customer resumes its remaining service later.
 - Outputs:
-  - ρ, Wq, simulated μ⁻¹, W = Wq + 1/μ, time-weighted Lq, % customers waiting, and utilization for each server.
+  - ρ, Wq, simulated μ⁻¹, W = Wq + 1/μ, time-weighted Lq, time-weighted L (number in system, checked against Little’s law λ·W), % customers waiting, and utilization for each server.
   - A Gantt chart with arrivals, departures, idle gaps and preempted segments.
   - Graphs: wait time, inter-arrival time vs time, turnaround time, and queue length vs time.
   - A customer table.
@@ -43,6 +44,7 @@ After that, `git push` is enough. You can also re-run the workflow manually from
 | `src/QueuingSimulator.Core/Distributions/Sampler.cs` | Samples each distribution from a mean and variance |
 | `src/QueuingSimulator.Core/Engine/Simulator.cs` | Event-driven simulation, FCFS and preemptive |
 | `src/QueuingSimulator.Core/Engine/MetricsCalculator.cs` | Computes the performance measures |
+| `src/QueuingSimulator.Core/Engine/TimeScaling.cs` | Converts a finished result to seconds, minutes or hours |
 | `src/QueuingSimulator.Web/Pages/Home.razor` | Input form and results tabs |
 | `src/QueuingSimulator.Web/Components/` | Gantt chart (SVG), metrics, table, Chart.js wrapper |
 
