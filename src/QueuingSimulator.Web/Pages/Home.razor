@@ -258,8 +258,9 @@
     protected override void OnInitialized()
     {
         _cfg.ArrivalLimit = ArrivalLimit.PoissonTableRows;   // "No time limit" by default
-        _arrivalMean = RateToMean(_cfg.ArrivalRate);
-        _serviceMean = RateToMean(_cfg.ServiceRate);
+        // Default example: mean time between arrivals 2.65, mean service time 7.45.
+        ArrivalMean = 2.65;   // also sets λ = 1/2.65
+        ServiceMean = 7.45;   // also sets μ = 1/7.45
     }
 
     private DistributionParams ArrivalParams => new(_cfg.ArrivalDistribution, MeanToRate(_cfg.ArrivalRate), _cfg.ArrivalVariance);
