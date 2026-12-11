@@ -2,8 +2,10 @@ namespace QueuingSimulator.Core.Distributions;
 
 public enum DistributionType
 {
-    Exponential,
-    Poisson,
+    /// <summary>
+    /// Poisson / Exponential (M). Arrivals: Poisson table lookup. Service: X = −μ · ln(R).
+    /// </summary>
+    Markovian,
     Normal,
     Uniform,
     Gamma,
@@ -15,7 +17,12 @@ public static class DistributionTypeExtensions
     public static bool NeedsVariance(this DistributionType t) =>
         t is DistributionType.Normal or DistributionType.Uniform or DistributionType.Gamma;
 
-    /// <summary>Markovian (memoryless / Poisson-process) distributions.</summary>
-    public static bool IsMarkovian(this DistributionType t) =>
-        t is DistributionType.Exponential or DistributionType.Poisson;
+    /// <summary>Markovian (memoryless / Poisson-process) distribution.</summary>
+    public static bool IsMarkovian(this DistributionType t) => t == DistributionType.Markovian;
+
+    public static string DisplayName(this DistributionType t) => t switch
+    {
+        DistributionType.Markovian => "Poisson / Exponential (M)",
+        _ => t.ToString(),
+    };
 }

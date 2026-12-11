@@ -12,14 +12,20 @@
             <button class="btn small" disabled="@(_page >= PageCount - 1)" @onclick="() => _page = PageCount - 1">»</button>
         </div>
     </div>
+    <div class="legend">
+        <span><i class="sw waited"></i>Customer waited in the queue (wait &gt; 0): @Result.Customers.Count(c => c.WaitTime > 1e-9) of @Result.Customers.Count</span>
+        <span><i class="sw no-wait"></i>Served on arrival, no wait</span>
+    </div>
     <div class="table-scroll">
         <table class="data-table">
             <thead>
                 <tr>
                     <th>#</th>
                     @if (Result.Config.PreemptivePriority) { <th>Priority</th> }
+                    <th>R (arrival)</th>
                     <th>Inter-arrival</th>
                     <th>Arrival</th>
+                    <th>R (service)</th>
                     <th>Service</th>
                     <th>Start</th>
                     <th>End</th>
@@ -36,8 +42,10 @@
                     <tr class="@(c.WaitTime > 1e-9 ? "waited" : "")">
                         <td>@c.Id</td>
                         @if (Result.Config.PreemptivePriority) { <td><span class="prio p@(c.Priority)">P@(c.Priority)</span></td> }
+                        <td class="mono rnum" title="@c.ArrivalWorking">@Rs(c.ArrivalR)</td>
                         <td>@N(c.InterArrivalTime)</td>
                         <td>@N(c.ArrivalTime)</td>
+                        <td class="mono rnum" title="@c.ServiceWorking">@Rs(c.ServiceR)</td>
                         <td>@N(c.ServiceTime)</td>
                         <td>@N(c.ServiceStart)</td>
                         <td>@N(c.DepartureTime)</td>
@@ -54,7 +62,7 @@
             </tbody>
         </table>
     </div>
-    <p class="muted small">All times in @Result.Config.TimeUnit.Label(). Rows highlighted: the customer had to wait. Start = first time in service.</p>
+    <p class="muted small">All times in @Result.Config.TimeUnit.Label(). R = random number used (hover it to see the working). Start = first time in service.</p>
 </div>
 
 @code {
@@ -69,6 +77,9 @@
     {
         if (!ReferenceEquals(_last, Result)) { _page = 0; _last = Result; }
     }
+
+    private static string Rs(IReadOnlyList<double> rs) =>
+        rs.Count == 0 ? "—" : string.Join(", ", rs.Select(r => r.ToString("0.0000", CultureInfo.InvariantCulture)));
 
     private static string N(double v) =>
         double.IsFinite(v) ? v.ToString("0.000", CultureInfo.InvariantCulture) : "—";

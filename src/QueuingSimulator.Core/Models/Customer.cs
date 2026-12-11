@@ -20,6 +20,15 @@ public sealed class Customer
     public double InterArrivalTime { get; init; }
     public double ServiceTime { get; init; }
 
+    /// <summary>Random numbers R used for this customer's inter-arrival time (none for customer 1).</summary>
+    public IReadOnlyList<double> ArrivalR { get; init; } = Array.Empty<double>();
+    /// <summary>How the inter-arrival time was worked out from R.</summary>
+    public string ArrivalWorking { get; init; } = "";
+    /// <summary>Random numbers R used for this customer's service time.</summary>
+    public IReadOnlyList<double> ServiceR { get; init; } = Array.Empty<double>();
+    /// <summary>How the service time was worked out from R.</summary>
+    public string ServiceWorking { get; init; } = "";
+
     public double RemainingService { get; internal set; }
     public List<ServiceSegment> Segments { get; } = new();
 

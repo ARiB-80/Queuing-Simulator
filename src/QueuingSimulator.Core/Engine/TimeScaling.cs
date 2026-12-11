@@ -20,7 +20,7 @@ public static class TimeScaling
         var config = new SimulationConfig
         {
             Model = c.Model, Servers = c.Servers, Seed = c.Seed, TimeUnit = target,
-            SimulationTime = c.SimulationTime * k,
+            ArrivalLimit = c.ArrivalLimit, SimulationTime = c.SimulationTime * k,
             PreemptivePriority = c.PreemptivePriority, PriorityLevels = c.PriorityLevels,
             ArrivalRate = c.ArrivalRate / k, ArrivalDistribution = c.ArrivalDistribution, ArrivalVariance = c.ArrivalVariance * k * k,
             ServiceRate = c.ServiceRate / k, ServiceDistribution = c.ServiceDistribution, ServiceVariance = c.ServiceVariance * k * k,
@@ -51,6 +51,9 @@ public static class TimeScaling
                 ArrivalTime = cu.ArrivalTime * k, InterArrivalTime = cu.InterArrivalTime * k, ServiceTime = cu.ServiceTime * k,
                 RemainingService = cu.RemainingService * k, DepartureTime = cu.DepartureTime * k,
                 TimesPreempted = cu.TimesPreempted, QueueLengthOnArrival = cu.QueueLengthOnArrival,
+                // R values and working stay as generated (in the input unit).
+                ArrivalR = cu.ArrivalR, ArrivalWorking = cu.ArrivalWorking,
+                ServiceR = cu.ServiceR, ServiceWorking = cu.ServiceWorking,
             };
             foreach (var s in cu.Segments) n.Segments.Add(Seg(s));
             return n;
@@ -89,6 +92,7 @@ public static class TimeScaling
         {
             Config = config, Customers = customers, Segments = segments,
             QueueTimeline = timeline, Metrics = metrics, Truncated = r.Truncated,
+            PoissonTable = r.PoissonTable,
         };
     }
 }

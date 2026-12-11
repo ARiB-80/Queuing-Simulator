@@ -1,0 +1,75 @@
+@using System.Globalization
+@using QueuingSimulator.Core.Distributions
+@using QueuingSimulator.Core.Models
+
+@{
+    var c = Result.Config;
+    var arrival = new DistributionParams(c.ArrivalDistribution, c.MeanInterArrival, c.ArrivalVariance);
+    var service = new DistributionParams(c.ServiceDistribution, c.MeanService, c.ServiceVariance);
+    var u = c.TimeUnit.Label();
+}
+
+<div class="card">
+    <h3>How values were generated</h3>
+    <p class="muted small">
+        Customer 1 arrives at 0. Every later arrival = previous arrival + inter-arrival time.
+        Each time uses new random numbers R (4 decimals); service times use their own stream.
+        Times below are in @u.
+    </p>
+    <div class="gen-grid">
+        <div>
+            <div class="m-label">Inter-arrival time: @c.ArrivalDistribution.DisplayName()</div>
+            <div class="formula">@Sampler.Formula(arrival, arrival: true)</div>
+        </div>
+        <div>
+            <div class="m-label">Service time: @c.ServiceDistribution.DisplayName()</div>
+            <div class="formula">@Sampler.Formula(service, arrival: false)</div>
+        </div>
+    </div>
+    <p class="muted small">
+        Number of customers:
+        @if (c.ArrivalLimit == ArrivalLimit.UntilTime)
+        {
+            <span>arrivals continue until time T = @N(c.SimulationTime) @u (@Result.Customers.Count customers).</span>
+        }
+        else
+        {
+            <span>no time limit, so one customer per row of the Poisson table (@Result.Customers.Count customers).</span>
+        }
+    </p>
+
+    @if (Result.PoissonTable is { } table)
+    {
+        <details class="poisson" open>
+            <summary>Poisson lookup table (λ = @N(c.MeanInterArrival))</summary>
+            <p class="muted small">
+                P(x) = e<sup>−λ</sup> λ<sup>x</sup> / x!. Lookup = previous Cumulative + 0.0001 (0 for x = 0).
+                Rows continue until Cumulative ≥ 0.9999. A random R with Lookup ≤ R ≤ Cumulative gives x.
+            </p>
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead><tr><th>x</th><th>P(x)</th><th>Cumulative</th><th>Lookup</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in table)
+                        {
+                            <tr>
+                                <td>@row.X</td>
+                                <td>@F4(row.P)</td>
+                                <td class="cum">@F4(row.Cumulative)</td>
+                                <td>@F4(row.Lookup)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    }
+</div>
+
+@code {
+    /// <summary>The result in its input unit (the unit the random times were generated in).</summary>
+    [Parameter, EditorRequired] public SimulationResult Result { get; set; } = default!;
+
+    private static string F4(double v) => v.ToString("0.0000", CultureInfo.InvariantCulture);
+    private static string N(double v) => Math.Round(v, 4).ToString("0.####", CultureInfo.InvariantCulture);
+}

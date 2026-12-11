@@ -103,11 +103,8 @@ option:disabled { color: #9aa0ab; }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn.small { padding: .15rem .55rem; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-.btn.run { width: 100%; padding: .65rem; font-size: 1rem; }
+.btn.run { width: 100%; padding: .65rem; font-size: 1rem; margin-bottom: .9rem; }
 
-.rho { padding: .5rem .7rem; border-radius: 7px; margin-bottom: .7rem; font-size: .88rem; }
-.rho.ok { background: var(--ok-bg); color: var(--ok); }
-.rho.warn { background: var(--warn-bg); color: var(--warn); }
 .error { background: var(--err-bg); color: var(--err); padding: .45rem .7rem; border-radius: 7px; margin-bottom: .5rem; font-size: .85rem; }
 
 .run-info { font-size: .85rem; color: var(--text-muted); margin-bottom: .7rem; }
@@ -248,3 +245,20 @@ code {
 .unit-bar { display: flex; align-items: center; gap: .6rem; margin: .2rem 0 .6rem; }
 .m-unit { font-size: .55em; font-weight: 500; color: var(--text-muted); }
 .segmented.input-mode { margin-bottom: .5rem; align-self: flex-start; }
+
+/* Generation formulas and Poisson table */
+.formula {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 7px;
+    padding: .5rem .65rem; margin: -.1rem 0 .6rem; white-space: pre-wrap; word-break: break-word;
+}
+.field-label { display: block; font-size: .85rem; font-weight: 500; margin-bottom: .25rem; }
+.gen-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: .8rem; margin: .6rem 0; }
+.gen-grid .formula { margin: .3rem 0 0; }
+details.poisson { margin-top: .6rem; }
+details.poisson summary { cursor: pointer; color: var(--accent); font-weight: 600; margin-bottom: .4rem; }
+details.poisson .data-table { max-width: 560px; }
+details.poisson td.cum { color: var(--accent); font-weight: 600; }
+.data-table td.rnum { color: var(--text-muted); }
+.sw.waited { background: var(--warn-bg); border: 1px solid var(--warn); }
+.sw.no-wait { background: var(--card); border: 1px solid var(--border); }

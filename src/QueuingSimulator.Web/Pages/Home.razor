@@ -18,6 +18,12 @@
     <aside class="card config">
         <h2>Configuration</h2>
 
+        <button class="btn primary run" @onclick="Run">▶ Run simulation</button>
+        @foreach (var e in _errors)
+        {
+            <div class="error">@e</div>
+        }
+
         <fieldset>
             <legend>System</legend>
             <label>
@@ -46,17 +52,23 @@
                 </select>
             </label>
 
-            <div class="row2">
+            <span class="field-label">Simulation time <i>T</i></span>
+            <div class="segmented small">
+                <button class="@(_cfg.ArrivalLimit == ArrivalLimit.UntilTime ? "on" : "")" @onclick="() => _cfg.ArrivalLimit = ArrivalLimit.UntilTime">Until time T</button>
+                <button class="@(_cfg.ArrivalLimit == ArrivalLimit.PoissonTableRows ? "on" : "")" @onclick="() => _cfg.ArrivalLimit = ArrivalLimit.PoissonTableRows">No time limit</button>
+            </div>
+            @if (_cfg.ArrivalLimit == ArrivalLimit.UntilTime)
+            {
                 <label>
-<span>Seed</span>
-                    <input type="number" step="1" @bind="_cfg.Seed" />
-                </label>
-                <label>
-<span>Simulation time <i>T</i> <span class="muted">(@U)</span></span>
+                    <span>T <span class="muted">(@U)</span></span>
                     <input type="number" min="0" step="any" @bind="_cfg.SimulationTime" />
                 </label>
-            </div>
-            <p class="hint">T is fixed: no customer arrives after T. Customers already in the system are still served.</p>
+                <p class="hint">No customer arrives after T. Customers already in the system are still served.</p>
+            }
+            else
+            {
+                <p class="hint">@TableRowsHint</p>
+            }
 
             <div class="segmented">
                 <button class="@(!_cfg.PreemptivePriority ? "on" : "")" @onclick="() => _cfg.PreemptivePriority = false">Without priority</button>
@@ -64,7 +76,7 @@
             </div>
             @if (_cfg.PreemptivePriority)
             {
-                <p class="hint">Each customer gets a random priority from 1 to @_cfg.PriorityLevels, drawn from the seed (1 is highest). A higher-priority arrival preempts the lowest-priority customer in service. That customer then resumes its remaining service later.</p>
+                <p class="hint">Each customer gets a random priority from 1 to @_cfg.PriorityLevels, drawn at random (1 is highest). A higher-priority arrival preempts the lowest-priority customer in service. That customer then resumes its remaining service later.</p>
             }
         </fieldset>
 
@@ -94,7 +106,7 @@
                 <select @bind="_cfg.ArrivalDistribution">
                     @foreach (var d in Enum.GetValues<DistributionType>())
                     {
-                        <option value="@d" disabled="@(!_cfg.Model.AllowsArrival(d))">@d@(_cfg.Model.AllowsArrival(d) ? "" : " (G/x/x only)")</option>
+                        <option value="@d" disabled="@(!_cfg.Model.AllowsArrival(d))">@d.DisplayName()@(_cfg.Model.AllowsArrival(d) ? "" : " (G/x/x only)")</option>
                     }
                 </select>
             </label>
@@ -105,7 +117,10 @@
                     <input type="number" min="0" step="any" @bind="_cfg.ArrivalVariance" />
                 </label>
             }
-            <p class="hint">@DistHint(_cfg.ArrivalDistribution, _cfg.ArrivalRate, _cfg.ArrivalVariance, "inter-arrival")</p>
+            @if (Sampler.Formula(ArrivalParams, arrival: true) is { Length: > 0 } fArrival)
+            {
+                <div class="formula">@fArrival</div>
+            }
         </fieldset>
 
         <fieldset>
@@ -134,7 +149,7 @@
                 <select @bind="_cfg.ServiceDistribution">
                     @foreach (var d in Enum.GetValues<DistributionType>())
                     {
-                        <option value="@d" disabled="@(!_cfg.Model.AllowsService(d))">@d@(_cfg.Model.AllowsService(d) ? "" : " (x/G/x only)")</option>
+                        <option value="@d" disabled="@(!_cfg.Model.AllowsService(d))">@d.DisplayName()@(_cfg.Model.AllowsService(d) ? "" : " (x/G/x only)")</option>
                     }
                 </select>
             </label>
@@ -145,23 +160,11 @@
                     <input type="number" min="0" step="any" @bind="_cfg.ServiceVariance" />
                 </label>
             }
-            <p class="hint">@DistHint(_cfg.ServiceDistribution, _cfg.ServiceRate, _cfg.ServiceVariance, "service")</p>
+            @if (Sampler.Formula(ServiceParams, arrival: false) is { Length: > 0 } fService)
+            {
+                <div class="formula">@fService</div>
+            }
         </fieldset>
-
-        @if (_cfg.ArrivalRate > 0 && _cfg.ServiceRate > 0 && _cfg.Servers >= 1)
-        {
-            <div class="rho @(_cfg.TrafficIntensity >= 1 ? "warn" : "ok")">
-                ρ = λ/(c·μ) = <b>@_cfg.TrafficIntensity.ToString("0.####", CultureInfo.InvariantCulture)</b>
-                @if (_cfg.TrafficIntensity >= 1) { <span>: unstable (ρ ≥ 1), so the queue will keep growing.</span> }
-            </div>
-        }
-
-        @foreach (var e in _errors)
-        {
-            <div class="error">@e</div>
-        }
-
-        <button class="btn primary run" @onclick="Run">▶ Run simulation</button>
     </aside>
 
     <section class="results">
@@ -175,9 +178,10 @@
         else
         {
             <div class="run-info">
-                <b>@_result!.Config.Model.DisplayName()</b> · c = @_result.Config.Servers · seed @_result.Config.Seed · T = @_result.Config.SimulationTime @_result.Config.TimeUnit.Label() ·
-                arrivals @_result.Config.ArrivalDistribution (λ = @R(_result.Config.ArrivalRate) per @_result.Config.TimeUnit.Label(), mean @R(1 / _result.Config.ArrivalRate) @_result.Config.TimeUnit.Label()) ·
-                service @_result.Config.ServiceDistribution (μ = @R(_result.Config.ServiceRate) per @_result.Config.TimeUnit.Label(), mean @R(1 / _result.Config.ServiceRate) @_result.Config.TimeUnit.Label()) ·
+                <b>@_result!.Config.Model.DisplayName()</b> · c = @_result.Config.Servers ·
+                @(_result.Config.ArrivalLimit == ArrivalLimit.UntilTime ? $"T = {_result.Config.SimulationTime} {_result.Config.TimeUnit.Label()}" : $"no time limit ({_result.Customers.Count} customers from the Poisson table)") ·
+                arrivals @_result.Config.ArrivalDistribution.DisplayName() (λ = @R(_result.Config.ArrivalRate) per @_result.Config.TimeUnit.Label(), mean @R(1 / _result.Config.ArrivalRate) @_result.Config.TimeUnit.Label()) ·
+                service @_result.Config.ServiceDistribution.DisplayName() (μ = @R(_result.Config.ServiceRate) per @_result.Config.TimeUnit.Label(), mean @R(1 / _result.Config.ServiceRate) @_result.Config.TimeUnit.Label()) ·
                 @(_result.Config.PreemptivePriority ? "preemptive priority" : "no priority")
                 @if (_result.Truncated) { <span class="tag warn">truncated at @_result.Config.MaxCustomers customers</span> }
             </div>
@@ -225,6 +229,7 @@
                     </div>
                     break;
                 case "Customer table":
+                    <GenerationInfo Result="_result" />
                     <CustomerTable Result="_shown" />
                     break;
             }
@@ -232,10 +237,10 @@
     </section>
 </main>
 
-<footer class="muted small foot">Same seed + same inputs always give the same results (Park–Miller LCG).</footer>
+<footer class="muted small foot">New random numbers on every run.</footer>
 
 @code {
-    private static readonly string[] Tabs = { "Summary", "Gantt chart", "Graphs", "Customer table" };
+    private static readonly string[] Tabs = { "Customer table", "Summary", "Gantt chart", "Graphs" };
 
     private readonly SimulationConfig _cfg = new();
     private SimulationResult? _result;   // as simulated, in the input unit
@@ -246,8 +251,30 @@
 
     // λ and μ can be typed as a rate or as a mean time. The config always holds the rate;
     // in mean mode the typed mean is kept here and the rate is set to 1/mean.
-    private bool _arrivalAsMean, _serviceAsMean;
+    // Mean-time input is the default (the Poisson table uses the mean time between arrivals).
+    private bool _arrivalAsMean = true, _serviceAsMean = true;
     private double _arrivalMean, _serviceMean;
+
+    protected override void OnInitialized()
+    {
+        _cfg.ArrivalLimit = ArrivalLimit.PoissonTableRows;   // "No time limit" by default
+        _arrivalMean = RateToMean(_cfg.ArrivalRate);
+        _serviceMean = RateToMean(_cfg.ServiceRate);
+    }
+
+    private DistributionParams ArrivalParams => new(_cfg.ArrivalDistribution, MeanToRate(_cfg.ArrivalRate), _cfg.ArrivalVariance);
+    private DistributionParams ServiceParams => new(_cfg.ServiceDistribution, MeanToRate(_cfg.ServiceRate), _cfg.ServiceVariance);
+
+    private string TableRowsHint
+    {
+        get
+        {
+            double mean = MeanToRate(_cfg.ArrivalRate);
+            if (!(mean > 0) || mean > PoissonTable.MaxLambda) return "Enter a mean time between arrivals (at most 100) to size the Poisson table.";
+            int rows = PoissonTable.Build(mean).Count;
+            return $"Customers = rows of the Poisson table for λ = {R(mean)} (mean time between arrivals) → {rows} customers.";
+        }
+    }
 
     private double ArrivalMean
     {
@@ -279,7 +306,7 @@
     private string RateFromMeanHint(string symbol, double rate)
         => rate > 0 ? $"{symbol} = 1/mean = {rate.ToString("0.####", CultureInfo.InvariantCulture)} per {U}" : "";
     private List<string> _errors = new();
-    private string _tab = "Summary";
+    private string _tab = "Customer table";
     private bool _arrivalMode;
 
     private ChartSpec? _waitSpec, _arrivalSpec, _tatSpec, _queueSpec;
@@ -294,8 +321,8 @@
 
     private void OnModelChanged()
     {
-        if (!_cfg.Model.AllowsArrival(_cfg.ArrivalDistribution)) _cfg.ArrivalDistribution = DistributionType.Exponential;
-        if (!_cfg.Model.AllowsService(_cfg.ServiceDistribution)) _cfg.ServiceDistribution = DistributionType.Exponential;
+        if (!_cfg.Model.AllowsArrival(_cfg.ArrivalDistribution)) _cfg.ArrivalDistribution = DistributionType.Markovian;
+        if (!_cfg.Model.AllowsService(_cfg.ServiceDistribution)) _cfg.ServiceDistribution = DistributionType.Markovian;
     }
 
     private void Run()
@@ -308,10 +335,14 @@
             _errors = _errors.Select(e => e.StartsWith("Service rate") ? "Mean service time must be greater than 0." : e).ToList();
         if (_errors.Count > 0) return;
 
+        // Hidden seed: new random numbers on every run.
+        _cfg.Seed = Random.Shared.Next();
+
         // Snapshot the config so later edits don't change displayed results.
         var snapshot = new SimulationConfig
         {
-            Model = _cfg.Model, Servers = _cfg.Servers, Seed = _cfg.Seed, TimeUnit = _cfg.TimeUnit, SimulationTime = _cfg.SimulationTime,
+            Model = _cfg.Model, Servers = _cfg.Servers, Seed = _cfg.Seed, TimeUnit = _cfg.TimeUnit,
+            ArrivalLimit = _cfg.ArrivalLimit, SimulationTime = _cfg.SimulationTime,
             PreemptivePriority = _cfg.PreemptivePriority, PriorityLevels = _cfg.PriorityLevels,
             ArrivalRate = _cfg.ArrivalRate, ArrivalDistribution = _cfg.ArrivalDistribution, ArrivalVariance = _cfg.ArrivalVariance,
             ServiceRate = _cfg.ServiceRate, ServiceDistribution = _cfg.ServiceDistribution, ServiceVariance = _cfg.ServiceVariance,
@@ -375,29 +406,4 @@
             new RefLine(r.Metrics.AvgInterArrivalTime, $"Avg = {r.Metrics.AvgInterArrivalTime:0.###}"));
 
     private static string R(double v) => v.ToString("0.####", CultureInfo.InvariantCulture);
-
-    private static string DistHint(DistributionType d, double rate, double variance, string what)
-    {
-        if (rate <= 0) return "";
-        double mean = 1 / rate;
-        string m = mean.ToString("0.####", CultureInfo.InvariantCulture);
-        return d switch
-        {
-            DistributionType.Exponential => $"Exponential {what} time, mean 1/rate = {m}.",
-            DistributionType.Poisson => $"Integer-valued Poisson {what} time, mean {m}." + (what == "service" ? " Zero values are redrawn." : " A 0 means simultaneous arrivals."),
-            DistributionType.Normal => $"Normal(mean {m}, σ² = {variance.ToString(CultureInfo.InvariantCulture)}), truncated to positive values.",
-            DistributionType.Uniform => UniformHint(mean, variance, what),
-            DistributionType.Gamma => variance > 0
-                ? $"Gamma with shape k = m²/σ² = {(mean * mean / variance).ToString("0.###", CultureInfo.InvariantCulture)}, scale θ = σ²/m = {(variance / mean).ToString("0.###", CultureInfo.InvariantCulture)}."
-                : "",
-            _ => "",
-        };
-    }
-
-    private static string UniformHint(double mean, double variance, string what)
-    {
-        if (variance <= 0) return "";
-        var (a, b) = Sampler.UniformBounds(mean, variance);
-        return $"Uniform({a.ToString("0.###", CultureInfo.InvariantCulture)}, {b.ToString("0.###", CultureInfo.InvariantCulture)}) {what} time, mean ≈ {mean.ToString("0.###", CultureInfo.InvariantCulture)}.";
-    }
 }

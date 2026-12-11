@@ -1,3 +1,5 @@
+using QueuingSimulator.Core.Distributions;
+
 namespace QueuingSimulator.Core.Models;
 
 /// <summary>Queue length (customers waiting, not in service) from <see cref="Time"/> until the next point.</summary>
@@ -42,4 +44,7 @@ public sealed class SimulationResult
     public required List<QueuePoint> QueueTimeline { get; init; }
     public required SimulationMetrics Metrics { get; init; }
     public bool Truncated { get; init; }
+
+    /// <summary>The Poisson lookup table used (mean inter-arrival time as λ), or null if none was used.</summary>
+    public IReadOnlyList<PoissonRow>? PoissonTable { get; init; }
 }

@@ -5,7 +5,7 @@ namespace QueuingSimulator.Core.Rng;
 ///   Z(i+1) = (A · Z(i)) mod M,  A = 48271, M = 2^31 − 1.
 /// Deterministic for a given seed, independent of the .NET runtime.
 /// </summary>
-public sealed class Lcg
+public sealed class Lcg : IRandomSource
 {
     private const long A = 48271;
     private const long M = 2147483647; // 2^31 - 1
@@ -27,4 +27,6 @@ public sealed class Lcg
 
     /// <summary>Uniform random number strictly inside (0, 1).</summary>
     public double NextDouble() => NextInt() / (double)M;
+
+    public double NextR() => NextDouble();
 }

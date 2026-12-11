@@ -4,11 +4,6 @@
 @{ var m = Result.Metrics; var u = Result.Config.TimeUnit.Label(); }
 
 <div class="metric-grid">
-    <div class="metric @(m.TrafficIntensity >= 1 ? "warn" : "")">
-        <div class="m-label">Traffic intensity ρ</div>
-        <div class="m-value">@N(m.TrafficIntensity, 4)</div>
-        <div class="m-sub">ρ = λ / (c·μ) = @N(Result.Config.ArrivalRate) / (@Result.Config.Servers × @N(Result.Config.ServiceRate)), per @u</div>
-    </div>
     <div class="metric">
         <div class="m-label">Avg wait time W<sub>q</sub></div>
         <div class="m-value">@N(m.AvgWaitTime, 4) <span class="m-unit">@u</span></div>
@@ -23,6 +18,11 @@
         <div class="m-label">Avg turnaround W</div>
         <div class="m-value">@N(m.AvgTurnaroundFormula, 4) <span class="m-unit">@u</span></div>
         <div class="m-sub">W = W<sub>q</sub> + 1/μ · simulated mean TAT = @N(m.AvgTurnaroundSimulated, 4) @u</div>
+    </div>
+    <div class="metric">
+        <div class="m-label">Traffic intensity ρ</div>
+        <div class="m-value">@N(m.TrafficIntensity, 4)</div>
+        <div class="m-sub">ρ = λ / (c·μ) = @N(Result.Config.ArrivalRate) / (@Result.Config.Servers × @N(Result.Config.ServiceRate)), per @u</div>
     </div>
     <div class="metric">
         <div class="m-label">Avg queue length L<sub>q</sub></div>
@@ -42,7 +42,7 @@
     <div class="metric">
         <div class="m-label">Customers served</div>
         <div class="m-value">@m.CustomersServed</div>
-        <div class="m-sub">arrivals up to T = @N(Result.Config.SimulationTime) @u · ends at @N(m.EndTime, 3) @u</div>
+        <div class="m-sub">@(Result.Config.ArrivalLimit == ArrivalLimit.UntilTime ? $"arrivals up to T = {N(Result.Config.SimulationTime)} {u}" : "one per Poisson table row (no time limit)") · ends at @N(m.EndTime, 3) @u</div>
     </div>
     <div class="metric">
         <div class="m-label">Avg inter-arrival time</div>
